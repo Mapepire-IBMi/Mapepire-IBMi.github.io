@@ -127,6 +127,27 @@ const result = await pool.execute(`values current user`);
 console.log(result);
 ```
 
+### JDBC Options
+
+When creating an `SQLJob` or `Pool` object, JDBC options can be specified. For a full list of all options, check out the documentation [here](https://www.ibm.com/docs/en/i/7.4?topic=jdbc-toolbox-java-properties).
+
+```ts
+// Set JDBC options
+const jdbcOptions: JDBCOptions = {
+  naming: "sql",
+  libraries: ["MYLIB1", "MYLIB2"],
+  "date format": "iso",
+};
+
+// Create a single job with JDBC options
+const job = new SQLJob(jdbcOptions);
+await job.connect(creds);
+
+// Create a pool with JDBC options
+const pool = new Pool({ creds, opts: jdbcOptions, maxSize: 5, startingSize: 3 });
+await pool.init();
+```
+
 ### Securing
 
 By default, Mapepire will always try to connect securely. A majority of the time, servers are using their own self-signed certificate that is not signed by a recognized CA (Certificate Authority). There are two options with the Node.js client:

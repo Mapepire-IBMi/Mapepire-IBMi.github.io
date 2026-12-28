@@ -412,6 +412,35 @@ if __name__ == '__main__':
     asyncio.run(main())
 ```
 
+## JDBC Options
+
+When creating an `SQLJob` or `PoolJob` object, or a PEP 249 connection, JDBC options can be specified. For a full list of all options, check out the documentation [here](https://www.ibm.com/docs/en/i/7.4?topic=jdbc-toolbox-java-properties).
+
+```python
+from mapepire_python import connect
+from mapepire_python.client.sql_job import SQLJob
+
+# Set JDBC options
+jdbc_options = {
+    "naming": "sql",
+    "libraries": ["MYLIB1", "MYLIB2"],
+    "date format": "iso",
+}
+
+# Create a single job with JDBC options (PoolJob takes the same arguments)
+with SQLJob("./mapepire.ini", jdbc_options) as sql_job:
+    result = sql_job.query_and_run("select * from sample.employee")
+
+# Create a PEP 249 connection with JDBC options
+with connect("./mapepire.ini", jdbc_options) as conn:
+    with conn.execute("select * from sample.employee") as cursor:
+        result = cursor.fetchone()
+```
+
+:::caution
+As of version 2.1.0, `Pool` ignores the `opts` value in `PoolOptions`. Use `SQLJob`, `PoolJob`, or `connect` when you need JDBC options.
+:::
+
 ## Allow all certificates
 
 On the `DaemonServer` interface, the `ignoreUnauthorized` set to `true` will allow either self-signed certificates or certificates from a CA.
