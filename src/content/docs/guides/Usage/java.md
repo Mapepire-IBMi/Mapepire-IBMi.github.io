@@ -13,7 +13,7 @@ Using DB2 for IBM i with Java is now easy with the help of the `mapepire-java` c
 <dependency>
     <groupId>io.github.mapepire-ibmi</groupId>
     <artifactId>mapepire-sdk</artifactId>
-    <version>1.0.0</version>  <!-- Use the latest version -->
+    <version>2.1.0</version>  <!-- Use the latest version -->
 </dependency>
 ```
 
@@ -124,17 +124,17 @@ Output:
 Statements can be easily prepared and executed with parameters:
 
 ```java
-QueryOptions options = new QueryOptions(false, false, Arrays.asList("A00"));
+QueryOptions options = new QueryOptions(false, Arrays.asList("A00"));
 Query query = job.query("SELECT * FROM SAMPLE.DEPARTMENT WHERE ADMRDEPT = ?", options);
 QueryResult<Object> result = query.execute().get();
 ```
 
 ### Batch Queries
 
-Multiple queries can be executed in a batch:
+Multiple queries can be executed in a batch by passing a 2D parameter list:
 
 ```java
-QueryOptions options = new QueryOptions(false, false, Arrays.asList(
+QueryOptions options = new QueryOptions(false, Arrays.asList(
     Arrays.asList("SAM", "416 345 0879"),
     Arrays.asList("BOB", "647 821 7261"),
     Arrays.asList("JOHN", "289 726 1823"),
@@ -144,13 +144,57 @@ Query query = job.query("INSERT INTO SAMPLE.EMPLOYEE VALUES (?, ?)", options);
 QueryResult<Object> result = query.execute().get();
 ```
 
-### CL Commands
-
-CL commands can be easily run by setting the `isClCommand` option to be `true` on the `QueryOptions` object or by directly using the `clCommand` API on a job:
+Use `addToBatch` to accumulate parameter rows incrementally, then call `execute()` once. Each inner list is one set of bind values. Start from a query with no parameters, or from an already 2D `QueryOptions` list.
 
 ```java
-Query query = job.clCommand("CRTLIB LIB(MYLIB1) TEXT('My cool library')");
+Query query = job.query("INSERT INTO SAMPLE.EMPLOYEE VALUES (?, ?)");
+query.addToBatch(Arrays.asList(
+    Arrays.asList("SAM", "416 345 0879"),
+    Arrays.asList("BOB", "647 821 7261")
+));
+query.addToBatch(Arrays.asList(
+    Arrays.asList("JOHN", "289 726 1823"),
+    Arrays.asList("JANE", "416 345 0879")
+));
 QueryResult<Object> result = query.execute().get();
+query.close().get();
+```
+
+### CL Commands
+
+`clCommand` runs a CL command through the SQL job and returns a `SqlCLCommandResult` directly. The `data` list contains `CLMessage` objects. A failed command resolves with `success` set to `false` rather than throwing.
+
+:::note
+As of mapepire-sdk 2.0.0, `clCommand` returns `CompletableFuture<SqlCLCommandResult>` and runs immediately. `QueryOptions` no longer has `isClCommand`. Replace `job.clCommand(cmd).execute()` with `job.clCommand(cmd).get()`.
+:::
+
+```java
+SqlCLCommandResult result = job.clCommand("CRTLIB LIB(MYLIB1) TEXT('My cool library')").get();
+if (result.getSuccess()) {
+    for (CLMessage msg : result.getData()) {
+        System.out.println("[" + msg.getSeverity() + "] " + msg.getText());
+    }
+} else {
+    System.err.println("Command failed: " + result.getError());
+}
+```
+
+`rcclCommand` runs the command in a dedicated remote command job instead of the SQL job, so repeated commands do not grow the SQL job log. It returns a `CLCommandResult`, which omits `sql_rc` and `sql_state`. Requires **mapepire-server 2.5.0 or later**.
+
+```java
+CLCommandResult result = job.rcclCommand("DSPLIB LIB(QGPL)").get();
+if (result.getSuccess()) {
+    for (CLMessage msg : result.getData()) {
+        System.out.println("[" + msg.getSeverity() + "] " + msg.getText());
+    }
+}
+```
+
+After a remote command has started, `getRcclJob` returns the remote command job identifier in `number/user/name` form. Requires **mapepire-server 2.6.0 or later**.
+
+```java
+CLJobResult rcclJob = job.getRcclJob().get();
+System.out.println(rcclJob.getJob());
 ```
 
 The HTML and UIM documentation for a CL command can be retrieved using the `getClDoc` API on a job by passing the fully qualified IFS path of the command object:
@@ -159,6 +203,46 @@ The HTML and UIM documentation for a CL command can be retrieved using the `getC
 GetClDocResult doc = job.getClDoc("/QSYS.LIB/CRTLIB.CMD").get();
 String html = doc.getHtml();
 String uim = doc.getUim();
+```
+
+The extended command definition XML can be retrieved with `getCmdXml`. Requires **mapepire-server 2.6.0 or later**.
+
+```java
+GetCmdXmlResult cmdXml = job.getCmdXml("/QSYS.LIB/CRTLIB.CMD").get();
+String xml = cmdXml.getXml();
+```
+
+### BLOB Columns
+
+When a query returns a BLOB or binary column, each cell is a `BlobRef` with a `blob_url` and `size`. Call `fetchBlob` to retrieve the raw bytes. The token is single-use and expires after the server-configured TTL (60 seconds by default).
+
+When the query result is typed as `QueryResult<Object>`, Jackson deserializes each `BlobRef` as a `Map`. Convert that map before calling `fetchBlob`.
+
+```java
+Query query = job.query("SELECT DATA FROM MYLIB.BLOBFILE WHERE ID = 1");
+QueryResult<Object> result = query.execute().get();
+
+@SuppressWarnings("unchecked")
+Map<String, Object> row = (Map<String, Object>) result.getData().get(0);
+@SuppressWarnings("unchecked")
+Map<String, Object> blobMap = (Map<String, Object>) row.get("DATA");
+
+BlobRef blobRef = new BlobRef();
+blobRef.setBlobUrl((String) blobMap.get("blob_url"));
+blobRef.setSize(((Number) blobMap.get("size")).longValue());
+
+byte[] bytes = job.fetchBlob(blobRef).get();
+query.close().get();
+```
+
+BLOB values can be inserted with a prepared statement by passing a Base64-encoded string as the bind value:
+
+```java
+String encoded = Base64.getEncoder().encodeToString(bytes);
+QueryResult<Object> insertResult = job.execute(
+    "INSERT INTO MYLIB.BLOBFILE (ID, DATA) VALUES (?, ?)",
+    new QueryOptions(false, Arrays.asList(1, encoded))
+).get();
 ```
 
 ### Paginating Results
