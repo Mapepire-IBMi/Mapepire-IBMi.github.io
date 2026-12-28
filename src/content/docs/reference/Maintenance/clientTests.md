@@ -7,6 +7,8 @@ sidebar:
 
 This document outlines the test cases for the Mapepire clients. The test cases cover various scenarios to ensure the clients interact correctly with the Mapepire server and handle different inputs and outputs appropriately.
 
+For the fields of each request and response type, see the [protocol specification](https://github.com/Mapepire-IBMi/mapepire-protocol/blob/main/PROTOCOL.md).
+
 ## Mapepire Test Cases
 
 ### 1. Test Case: Connect to Database
