@@ -30,9 +30,6 @@ This document provides a detailed reference architecture for the client module i
   - [QueryState](#querystate)
   - [JobStatus](#jobstatus)
 - [WebSocket Protocol](#websocket-protocol)
-  - [Connection Messages](#connection-messages)
-  - [Query Messages](#query-messages)
-  - [Response Handling](#response-handling)
 - [Error Handling](#error-handling)
 
 ## Overview
@@ -107,17 +104,7 @@ The `SQLJob` manages WebSocket connections to the Mapepire server:
    - Processes the response and updates job status
 3. `close`: Closes the connection and sets job status to `Ended`
 
-The connection protocol uses a JSON message format:
-
-```json
-{
-  "id": "[unique_id]",
-  "type": "connect",
-  "technique": "tcp",
-  "application": "Python Client",
-  "props": "[connection_props]"
-}
-```
+The connection message is specified under [`connect`](https://github.com/Mapepire-IBMi/mapepire-protocol/blob/main/PROTOCOL.md#1-connect----establish-jdbc-connection) in the protocol specification.
 
 ### Query Operations
 
@@ -295,124 +282,7 @@ class JobStatus(Enum):
 
 The Mapepire client communicates with the server using a JSON-based WebSocket protocol.
 
-### Connection Messages
-
-Connection establishment:
-
-```json
-{
-  "id": "[unique_id]",
-  "type": "connect",
-  "technique": "tcp",
-  "application": "Python Client",
-  "props": "[connection_properties]"
-}
-```
-
-Connection response:
-
-```json
-{
-  "id": "[unique_id]",
-  "success": true,
-  "job": "[job_id]",
-  "sql_rc": 0,
-  "sql_state": ""
-}
-```
-
-### Query Messages
-
-SQL Query:
-
-```json
-{
-  "id": "[unique_id]",
-  "type": "sql",
-  "sql": "[sql_statement]",
-  "terse": false,
-  "rows": 100
-}
-```
-
-Prepared Statement:
-
-```json
-{
-  "id": "[unique_id]",
-  "type": "prepare_sql_execute",
-  "sql": "[sql_statement]",
-  "rows": 100,
-  "parameters": ["[param1]", "[param2]", ...]
-}
-```
-
-Fetch More:
-
-```json
-{
-  "id": "[unique_id]",
-  "cont_id": "[correlation_id]",
-  "type": "sqlmore",
-  "sql": "[sql_statement]",
-  "rows": 100
-}
-```
-
-Close Query:
-
-```json
-{
-  "id": "[unique_id]",
-  "cont_id": "[correlation_id]",
-  "type": "sqlclose"
-}
-```
-
-CL Command:
-
-```json
-{
-  "id": "[unique_id]",
-  "type": "cl",
-  "terse": false,
-  "cmd": "[cl_command]"
-}
-```
-
-### Response Handling
-
-All server responses follow a common structure with specialized fields:
-
-```json
-{
-  "id": "[unique_id]",
-  "success": true|false,
-  "sql_rc": 0,
-  "sql_state": "",
-  "error": "[error_message]",
-  "is_done": true|false,
-  "has_results": true|false,
-  "update_count": 0,
-  "metadata": {
-    "column_count": 3,
-    "columns": [
-      {
-        "display_size": 10,
-        "label": "COLUMN1",
-        "name": "COLUMN1",
-        "type": "INTEGER"
-      },
-      ...
-    ]
-  },
-  "data": [
-    ["row1_col1", "row1_col2", ...],
-    ["row2_col1", "row2_col2", ...],
-    ...
-  ]
-}
-```
+See the [protocol specification](https://github.com/Mapepire-IBMi/mapepire-protocol/blob/main/PROTOCOL.md) for all request and response messages.
 
 ## Error Handling
 
